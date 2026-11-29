@@ -96,11 +96,17 @@ checks:
 	}
 }
 
-func TestUnknownFieldIsAnErrorFreeTypo(t *testing.T) {
-	// yaml.v3 ignores unknown keys by default; make sure a broken file at least parses errors
+func TestBrokenAndUnknownFields(t *testing.T) {
 	dir := t.TempDir()
-	cfg := writeFile(t, dir, "c.yaml", "interval: [not a duration]\n")
-	if _, err := Load(cfg); err == nil {
+	if _, err := Load(writeFile(t, dir, "a.yaml", "interval: [not a duration]\n")); err == nil {
 		t.Fatal("expected parse error")
+	}
+	// a typo (or an option of a newer version) must not be silently ignored
+	_, err := Load(writeFile(t, dir, "b.yaml", "checks:\n  time_synk: {}\n"))
+	if err == nil || !strings.Contains(err.Error(), "time_synk") {
+		t.Fatalf("unknown field not reported: %v", err)
+	}
+	if _, err := Load(writeFile(t, dir, "empty.yaml", "")); err != nil {
+		t.Fatalf("empty file: %v", err)
 	}
 }

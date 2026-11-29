@@ -4,8 +4,10 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -45,6 +47,8 @@ type Alerts struct {
 // Report is the daily summary.
 type Report struct {
 	At string `yaml:"at"` // local time "HH:MM"; empty = no daily report
+	// UnattendedLog: unattended-upgrades log; the report lists OS packages upgraded in the last 24 h
+	UnattendedLog string `yaml:"unattended_log"`
 }
 
 // Heartbeat is a URL called after every run (e.g. an Uptime Kuma push monitor):
@@ -119,7 +123,9 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	cfg := &Config{}
-	if err := yaml.Unmarshal(data, cfg); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true) // a typo or an option from a newer version is an error, not silently ignored
+	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	cfg.applyDefaults()

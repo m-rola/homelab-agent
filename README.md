@@ -66,6 +66,8 @@ OK ──fail──▶ fail ×1 … ×(fail_after-1) ──fail──▶ ALERT �
 - `fail_after` consecutive failures before alerting — no alerts for a one-off blip.
 - State is saved atomically to `state_file`, so a restart neither repeats an alert nor loses the recovery.
 - Telegram sending retries with exponential backoff on network errors, HTTP 429 and 5xx; errors never contain the bot token.
+- The daily report can include the OS packages `unattended-upgrades` installed in the last 24 h (`report.unattended_log`).
+- Unknown keys in the YAML are an error — a typo cannot silently disable a check.
 - `heartbeat.url` is called after every run (`status=up`, or `down` with failing checks) — point it at an
   [Uptime Kuma](https://github.com/louislam/uptime-kuma) *Push* monitor to get alerted when the agent itself stops.
 
@@ -78,7 +80,7 @@ With `listen` set: `GET /status` returns the last results as JSON (for a dashboa
 
 ```bash
 # binary (linux/arm64 or linux/amd64) from Releases
-curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.2.0/homelab-agent-linux-arm64
+curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.3.0/homelab-agent-linux-arm64
 sudo install -m 755 homelab-agent /usr/local/bin/homelab-agent
 
 # configuration

@@ -32,7 +32,8 @@ func Event(host string, e alert.Event, now time.Time) string {
 }
 
 // Daily is the morning summary: failing checks first, then everything else.
-func Daily(host string, results []check.Result, sys SystemInfo) string {
+// extra lines (e.g. OS updates) are added after the system line.
+func Daily(host string, results []check.Result, sys SystemInfo, extra ...string) string {
 	var b strings.Builder
 	failing := 0
 	for _, r := range results {
@@ -53,6 +54,9 @@ func Daily(host string, results []check.Result, sys SystemInfo) string {
 			float64(sys.MemTotal)/(1<<30))
 	}
 	b.WriteString("\n")
+	for _, line := range extra {
+		b.WriteString(line + "\n")
+	}
 	if failing > 0 {
 		fmt.Fprintf(&b, "\n%d problem(s):\n", failing)
 		for _, r := range results {
