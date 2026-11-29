@@ -106,7 +106,7 @@ func (a *Agent) Tick(ctx context.Context) []check.Result {
 	}
 
 	if a.reportDue(now) {
-		a.send(ctx, report.Daily(a.Cfg.Host, results, report.ReadSystemInfo(a.ProcDir)))
+		a.send(ctx, a.daily(results))
 		a.state.LastReportDate = now.Format(time.DateOnly)
 	}
 
@@ -133,10 +133,23 @@ func (a *Agent) Tick(ctx context.Context) []check.Result {
 func (a *Agent) SendReport(ctx context.Context) error {
 	results := check.RunAll(ctx, a.Checks, CheckTimeout, a.Now)
 	if a.Notifier == nil {
-		a.Log.Info(report.Daily(a.Cfg.Host, results, report.ReadSystemInfo(a.ProcDir)))
+		a.Log.Info(a.daily(results))
 		return nil
 	}
-	return a.Notifier.Send(ctx, report.Daily(a.Cfg.Host, results, report.ReadSystemInfo(a.ProcDir)))
+	return a.Notifier.Send(ctx, a.daily(results))
+}
+
+func (a *Agent) daily(results []check.Result) string {
+	var extra []string
+	if path := a.Cfg.Report.UnattendedLog; path != "" {
+		u, err := report.ReadUnattended(path, a.Now().Add(-24*time.Hour))
+		if err != nil {
+			extra = append(extra, "⚠️ OS updates: cannot read "+path+": "+err.Error())
+		} else {
+			extra = append(extra, u.Line(8))
+		}
+	}
+	return report.Daily(a.Cfg.Host, results, report.ReadSystemInfo(a.ProcDir), extra...)
 }
 
 func (a *Agent) reportDue(now time.Time) bool {

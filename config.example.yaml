@@ -18,6 +18,8 @@ alerts:
 
 report:
   at: "09:00"             # daily summary, local time; empty = off
+  # OS packages upgraded in the last 24 h (the agent's user needs read access, e.g. group adm)
+  unattended_log: /var/log/unattended-upgrades/unattended-upgrades.log
 
 heartbeat:
   # Called after every run with status=up (or down when checks fail).

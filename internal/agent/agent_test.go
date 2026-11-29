@@ -52,7 +52,7 @@ func newAgent(t *testing.T, failing *bool, now *time.Time, heartbeat string) (*A
 		Cfg: &config.Config{
 			Host: "rpi", Interval: time.Minute, StateFile: filepath.Join(t.TempDir(), "state.json"),
 			Alerts:    config.Alerts{FailAfter: 2},
-			Report:    config.Report{At: "09:00"},
+			Report:    config.Report{At: "09:00", UnattendedLog: "/nonexistent/unattended.log"},
 			Heartbeat: config.Heartbeat{URL: heartbeat},
 		},
 		Checks:   []check.Check{toggle{failing}},
@@ -97,6 +97,9 @@ func TestTickAlertRecoveryAndDailyReport(t *testing.T) {
 	a.Tick(ctx) // recovery + daily report (09:00 reached)
 	if len(n.sent) != 3 || !strings.Contains(n.sent[1], "OK again") || !strings.Contains(n.sent[2], "daily report") {
 		t.Fatalf("recovery/report: %q", n.sent)
+	}
+	if !strings.Contains(n.sent[2], "OS updates (24 h): none") {
+		t.Errorf("report lacks OS updates line: %q", n.sent[2])
 	}
 	if !strings.Contains(n.sent[2], "up 1d 1h") || !strings.Contains(n.sent[2], "RAM 50%") {
 		t.Errorf("report lacks system info: %q", n.sent[2])
