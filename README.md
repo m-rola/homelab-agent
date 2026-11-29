@@ -71,6 +71,24 @@ OK ──fail──▶ fail ×1 … ×(fail_after-1) ──fail──▶ ALERT �
 - `heartbeat.url` is called after every run (`status=up`, or `down` with failing checks) — point it at an
   [Uptime Kuma](https://github.com/louislam/uptime-kuma) *Push* monitor to get alerted when the agent itself stops.
 
+## Image updates
+
+`homelab-agent updates` keeps pinned Docker Compose images current without any external service:
+
+```
+$ homelab-agent updates -versions versions.env -compose compose -auto versions.auto.env
+UPDATE PIHOLE_VERSION pihole/pihole 2026.10.1 2026.11.0
+UPDATE UPTIME_KUMA_VERSION louislam/uptime-kuma 2.5.9 2.5.12
+MAJOR  UPTIME_KUMA_VERSION louislam/uptime-kuma 2.5.9 3.0.0
+```
+
+- Images are read from `image: repo:${SOME_VERSION}` lines in the compose files; versions from `versions.env`.
+- For each image it queries Docker Hub and picks the newest **numeric tag with the same major version**,
+  published at least `-min-age` ago (default 72 h); an exact tag beats a floating one (`2.6.0` over `2.6`).
+- Newer **majors are only reported**. Variables listed in `-pins` (held back after a failed update) are skipped.
+- The choices go to `versions.auto.env`, which overrides `versions.env`; a manual bump in `versions.env` wins
+  when it is newer. The homelab's nightly script applies the change with a backup, a health check and rollback.
+
 ## HTTP
 
 With `listen` set: `GET /status` returns the last results as JSON (for a dashboard widget),
@@ -80,7 +98,7 @@ With `listen` set: `GET /status` returns the last results as JSON (for a dashboa
 
 ```bash
 # binary (linux/arm64 or linux/amd64) from Releases
-curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.3.0/homelab-agent-linux-arm64
+curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.4.0/homelab-agent-linux-arm64
 sudo install -m 755 homelab-agent /usr/local/bin/homelab-agent
 
 # configuration
@@ -105,6 +123,7 @@ homelab-agent [-config FILE] run      run continuously (systemd service)
 homelab-agent [-config FILE] check    run all checks once, print them; exit 1 if any fails
 homelab-agent [-config FILE] report   send the daily report now
 homelab-agent [-config FILE] test     send a Telegram test message
+homelab-agent updates [flags]         choose newer patch/minor image versions (see above)
 homelab-agent version
 ```
 

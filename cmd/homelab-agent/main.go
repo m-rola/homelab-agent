@@ -21,6 +21,7 @@ import (
 	"github.com/m-rola/homelab-agent/internal/config"
 	"github.com/m-rola/homelab-agent/internal/notify"
 	"github.com/m-rola/homelab-agent/internal/server"
+	"github.com/m-rola/homelab-agent/internal/updates"
 )
 
 // version is set at build time: -ldflags "-X main.version=v0.1.0"
@@ -33,6 +34,7 @@ Usage:
   homelab-agent [-config FILE] check    run all checks once, print them; exit 1 if any fails
   homelab-agent [-config FILE] report   send the daily report to Telegram now
   homelab-agent [-config FILE] test     send a test message to Telegram
+  homelab-agent updates [flags]         pick newer patch/minor image versions (see: updates -h)
   homelab-agent version
 `
 
@@ -48,6 +50,9 @@ func main() {
 	if cmd == "version" {
 		fmt.Println(version)
 		return
+	}
+	if cmd == "updates" {
+		os.Exit(runUpdates(flag.Args()[1:]))
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -143,6 +148,55 @@ func checkOnce(ctx context.Context, a *agent.Agent) int {
 	}
 	w.Flush()
 	if failed > 0 {
+		return 1
+	}
+	return 0
+}
+
+const autoHeader = `# Written by "homelab-agent updates" — newer patch/minor image versions chosen automatically.
+# Overrides versions.env; do not edit by hand (copy a version into versions.env to keep it in git).
+`
+
+// runUpdates prints one line per decision (KIND VAR IMAGE FROM TO [note]) and writes the
+// automatic versions file. Majors are only reported; pinned variables are left alone.
+func runUpdates(args []string) int {
+	fs := flag.NewFlagSet("updates", flag.ContinueOnError)
+	versionsPath := fs.String("versions", "versions.env", "pinned versions (KEY=VALUE)")
+	composeDir := fs.String("compose", "compose", "directory with <service>/docker-compose.yml")
+	autoPath := fs.String("auto", "versions.auto.env", "file to write the automatic versions to")
+	pinsPath := fs.String("pins", "versions.local.env", "versions held back after a failed update")
+	minAge := fs.Duration("min-age", 72*time.Hour, "ignore tags pushed more recently than this")
+	dryRun := fs.Bool("dry-run", false, "print the decisions, do not write the file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	base, err := config.ReadEnvFile(*versionsPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "versions:", err)
+		return 2
+	}
+	auto, _ := config.ReadEnvFile(*autoPath) // missing file: nothing chosen yet
+	pins, _ := config.ReadEnvFile(*pinsPath)
+	images, err := updates.ImagesFromCompose(*composeDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "compose:", err)
+		return 2
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	effective := updates.Effective(base, auto)
+	decisions := updates.Planner{Registry: updates.DockerHub{}, MinAge: *minAge, Now: time.Now}.
+		Plan(ctx, effective, images, pins)
+	for _, d := range decisions {
+		fmt.Println(d.String())
+	}
+	if *dryRun {
+		return 0
+	}
+	if err := updates.WriteEnv(*autoPath, autoHeader, updates.AutoFile(base, effective, decisions)); err != nil {
+		fmt.Fprintln(os.Stderr, "write:", err)
 		return 1
 	}
 	return 0
