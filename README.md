@@ -85,6 +85,10 @@ MAJOR  UPTIME_KUMA_VERSION louislam/uptime-kuma 2.5.9 3.0.0
 - Images are read from `image: repo:${SOME_VERSION}` lines in the compose files; versions from `versions.env`.
 - For each image it queries Docker Hub and picks the newest **numeric tag with the same major version**,
   published at least `-min-age` ago (default 72 h); an exact tag beats a floating one (`2.6.0` over `2.6`).
+- **Calendar versions** (`2026.11.0`) are one release line — a new year is not a major.
+- Images on other registries (`ghcr.io/…`, `lscr.io/…`) are listed as `SKIP` (Docker Hub only for now);
+  `docker.io/` prefixes are understood. Images sharing one variable get a version that exists for all of them.
+- Exit code: 0 fine, 1 some images could not be checked (the rest is still written), 2 usage or file errors.
 - Newer **majors are only reported**. Variables listed in `-pins` (held back after a failed update) are skipped.
 - The choices go to `versions.auto.env`, which overrides `versions.env`; a manual bump in `versions.env` wins
   when it is newer. The homelab's nightly script applies the change with a backup, a health check and rollback.
@@ -98,7 +102,7 @@ With `listen` set: `GET /status` returns the last results as JSON (for a dashboa
 
 ```bash
 # binary (linux/arm64 or linux/amd64) from Releases
-curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.4.0/homelab-agent-linux-arm64
+curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.4.1/homelab-agent-linux-arm64
 sudo install -m 755 homelab-agent /usr/local/bin/homelab-agent
 
 # configuration

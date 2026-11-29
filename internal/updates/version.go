@@ -35,8 +35,18 @@ func Parse(tag string) (Version, bool) {
 	return v, true
 }
 
-// Major is the first component (for date-based tags such as Pi-hole's 2026.10.1 it is the year).
-func (v Version) Major() int { return v.Parts[0] }
+// Calendar reports date-based versioning (2026.10.1, 2025.1): the first component is a year.
+func (v Version) Calendar() bool { return len(v.Parts) >= 2 && v.Parts[0] >= 1000 }
+
+// Major is the release line within which updates are applied automatically. For semantic
+// versions it is the first component; for calendar versions a new year is just the next
+// release, not a breaking change, so all of them share one line.
+func (v Version) Major() int {
+	if v.Calendar() {
+		return 0
+	}
+	return v.Parts[0]
+}
 
 // Compare returns -1, 0 or 1; missing components count as 0 (2.6 == 2.6.0).
 func Compare(a, b Version) int {
