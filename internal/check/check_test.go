@@ -173,3 +173,25 @@ func TestRunAllTimeoutAndOrder(t *testing.T) {
 		t.Error("At not set")
 	}
 }
+
+func TestTimeSync(t *testing.T) {
+	synced := TimeSync{MaxErrorMs: 100, adjtimex: func() (int32, int64, error) { return 0x2001, 1500, nil }}
+	expect(t, synced.Run(context.Background()), OK, "estimated error 1.5 ms")
+
+	unsynced := TimeSync{adjtimex: func() (int32, int64, error) { return staUnsync, 16_000_000, nil }}
+	expect(t, unsynced.Run(context.Background()), Fail, "not synchronised")
+
+	drifting := TimeSync{MaxErrorMs: 100, adjtimex: func() (int32, int64, error) { return 0, 250_000, nil }}
+	expect(t, drifting.Run(context.Background()), Fail, "250.0 ms > 100 ms")
+
+	failing := TimeSync{adjtimex: func() (int32, int64, error) { return 0, 0, errors.New("EPERM") }}
+	expect(t, failing.Run(context.Background()), Error, "check failed")
+}
+
+func TestTimeSyncReadsKernel(t *testing.T) {
+	// the real syscall must work without privileges on any Linux CI runner
+	r := TimeSync{}.Run(context.Background())
+	if r.Status == Error {
+		t.Fatalf("adjtimex read failed: %s", r.Summary)
+	}
+}

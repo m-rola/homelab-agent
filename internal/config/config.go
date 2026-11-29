@@ -59,6 +59,7 @@ type Checks struct {
 	Temperature    *TempCheck       `yaml:"temperature"`
 	Load           *LoadCheck       `yaml:"load"`
 	RebootRequired bool             `yaml:"reboot_required"`
+	TimeSync       *TimeSyncCheck   `yaml:"time_sync"`
 	Docker         *DockerCheck     `yaml:"docker"`
 	DNS            []DNSCheck       `yaml:"dns"`
 	Backups        []BackupCheck    `yaml:"backups"`
@@ -78,6 +79,10 @@ type TempCheck struct {
 
 type LoadCheck struct {
 	MaxPerCPU float64 `yaml:"max_per_cpu"` // 1-minute load average divided by the CPU count
+}
+
+type TimeSyncCheck struct {
+	MaxErrorMs float64 `yaml:"max_error_ms"` // 0 = only check that the clock is synchronised
 }
 
 type DockerCheck struct {

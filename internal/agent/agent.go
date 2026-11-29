@@ -50,6 +50,9 @@ func BuildChecks(c config.Checks) []check.Check {
 	if c.RebootRequired {
 		out = append(out, check.RebootRequired{})
 	}
+	if t := c.TimeSync; t != nil {
+		out = append(out, check.TimeSync{MaxErrorMs: t.MaxErrorMs})
+	}
 	if d := c.Docker; d != nil {
 		out = append(out, check.Docker{Socket: d.Socket, ExpectRunning: d.ExpectRunning})
 	}

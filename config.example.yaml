@@ -37,6 +37,9 @@ checks:
 
   reboot_required: true   # /var/run/reboot-required exists
 
+  time_sync:              # kernel says the clock is not synchronised by NTP (chrony, timesyncd)
+    max_error_ms: 100     # optional: also fail when the estimated error is larger
+
   docker:
     socket: /var/run/docker.sock
     expect_running: [pihole, unbound, tailscale]   # plus: any "unhealthy" container fails

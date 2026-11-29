@@ -143,13 +143,14 @@ func TestBuildChecks(t *testing.T) {
 		Temperature:    &config.TempCheck{Path: "/x", MaxCelsius: 70},
 		Load:           &config.LoadCheck{MaxPerCPU: 2},
 		RebootRequired: true,
+		TimeSync:       &config.TimeSyncCheck{MaxErrorMs: 100},
 		Docker:         &config.DockerCheck{Socket: "/s"},
 		DNS:            []config.DNSCheck{{Server: "127.0.0.1:53", Name: "a"}},
 		Backups:        []config.BackupCheck{{Name: "l", Path: "/b", MaxAge: time.Hour}},
 		Backrest:       []config.BackrestCheck{{Name: "o", URL: "http://x", Plan: "p", MaxAge: time.Hour}},
 		Interfaces:     []config.InterfaceCheck{{Name: "tailscale0"}},
 	})
-	if len(checks) != 9 {
+	if len(checks) != 10 {
 		t.Fatalf("got %d checks", len(checks))
 	}
 	ids := map[string]bool{}
