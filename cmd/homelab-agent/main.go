@@ -8,10 +8,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -159,15 +161,19 @@ const autoHeader = `# Written by "homelab-agent updates" — newer patch/minor i
 
 // runUpdates prints one line per decision (KIND VAR IMAGE FROM TO [note]) and writes the
 // automatic versions file. Majors are only reported; pinned variables are left alone.
+// Exit codes: 0 all fine, 1 some images could not be checked (file still written), 2 usage or file errors.
 func runUpdates(args []string) int {
-	fs := flag.NewFlagSet("updates", flag.ContinueOnError)
-	versionsPath := fs.String("versions", "versions.env", "pinned versions (KEY=VALUE)")
-	composeDir := fs.String("compose", "compose", "directory with <service>/docker-compose.yml")
-	autoPath := fs.String("auto", "versions.auto.env", "file to write the automatic versions to")
-	pinsPath := fs.String("pins", "versions.local.env", "versions held back after a failed update")
-	minAge := fs.Duration("min-age", 72*time.Hour, "ignore tags pushed more recently than this")
-	dryRun := fs.Bool("dry-run", false, "print the decisions, do not write the file")
-	if err := fs.Parse(args); err != nil {
+	flags := flag.NewFlagSet("updates", flag.ContinueOnError)
+	versionsPath := flags.String("versions", "versions.env", "pinned versions (KEY=VALUE)")
+	composeDir := flags.String("compose", "compose", "directory with <service>/docker-compose.yml or compose.yaml")
+	autoPath := flags.String("auto", "versions.auto.env", "file to write the automatic versions to")
+	pinsPath := flags.String("pins", "versions.local.env", "versions held back after a failed update")
+	minAge := flags.Duration("min-age", 72*time.Hour, "ignore tags pushed more recently than this")
+	dryRun := flags.Bool("dry-run", false, "print the decisions, do not write the file")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 
@@ -176,12 +182,27 @@ func runUpdates(args []string) int {
 		fmt.Fprintln(os.Stderr, "versions:", err)
 		return 2
 	}
-	auto, _ := config.ReadEnvFile(*autoPath) // missing file: nothing chosen yet
-	pins, _ := config.ReadEnvFile(*pinsPath)
+	// the other two files are optional, but an unreadable one must stop us: treating pins as
+	// empty would re-apply a version that failed, an empty auto file would lose earlier choices
+	auto, err := readOptionalEnv(*autoPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "auto:", err)
+		return 2
+	}
+	pins, err := readOptionalEnv(*pinsPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pins:", err)
+		return 2
+	}
 	images, err := updates.ImagesFromCompose(*composeDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "compose:", err)
 		return 2
+	}
+	for v := range base {
+		if _, used := images[v]; strings.HasSuffix(v, "_VERSION") && !used {
+			fmt.Fprintf(os.Stderr, "note: %s in %s is not used by any image line (image: repo:${%s})\n", v, *versionsPath, v)
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -189,15 +210,27 @@ func runUpdates(args []string) int {
 	effective := updates.Effective(base, auto)
 	decisions := updates.Planner{Registry: updates.DockerHub{}, MinAge: *minAge, Now: time.Now}.
 		Plan(ctx, effective, images, pins)
+	failed := false
 	for _, d := range decisions {
 		fmt.Println(d.String())
+		failed = failed || d.Kind == updates.Failed
 	}
-	if *dryRun {
-		return 0
+	if !*dryRun {
+		if err := updates.WriteEnv(*autoPath, autoHeader, updates.AutoFile(base, effective, decisions)); err != nil {
+			fmt.Fprintln(os.Stderr, "write:", err)
+			return 2
+		}
 	}
-	if err := updates.WriteEnv(*autoPath, autoHeader, updates.AutoFile(base, effective, decisions)); err != nil {
-		fmt.Fprintln(os.Stderr, "write:", err)
+	if failed {
 		return 1
 	}
 	return 0
+}
+
+func readOptionalEnv(path string) (map[string]string, error) {
+	values, err := config.ReadEnvFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]string{}, nil
+	}
+	return values, err
 }
