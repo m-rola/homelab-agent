@@ -1,0 +1,60 @@
+# homelab-agent configuration. Durations: 30s, 15m, 26h. Every section under checks is optional.
+
+host: rpi                 # name used in messages (default: hostname)
+interval: 1m              # how often all checks run
+state_file: /var/lib/homelab-agent/state.json
+listen: 127.0.0.1:9101    # /status (JSON) and /healthz; empty = no HTTP server
+
+telegram:
+  # Secrets never go into this file. They are read from the environment,
+  # or from a KEY=VALUE file (e.g. the homelab .env).
+  env_file: /home/pi/homelab/.env
+  token_var: TELEGRAM_BOT_TOKEN
+  chat_id_var: TELEGRAM_CHAT_ID
+
+alerts:
+  fail_after: 3           # consecutive failed runs before an alert (with interval 1m: 3 minutes)
+  repeat_every: 12h       # reminder while still failing; 0 = never
+
+report:
+  at: "09:00"             # daily summary, local time; empty = off
+
+heartbeat:
+  # Called after every run with status=up (or down when checks fail).
+  # Use an Uptime Kuma "Push" monitor: if the agent stops, Kuma alerts.
+  url: ""
+
+checks:
+  disk:
+    - path: /
+      max_percent: 85
+
+  temperature:
+    max_celsius: 75       # path defaults to /sys/class/thermal/thermal_zone0/temp
+
+  load:
+    max_per_cpu: 2.0      # 1-minute load average / number of CPUs
+
+  reboot_required: true   # /var/run/reboot-required exists
+
+  docker:
+    socket: /var/run/docker.sock
+    expect_running: [pihole, unbound, tailscale]   # plus: any "unhealthy" container fails
+
+  dns:
+    - server: 127.0.0.1:53
+      name: google.com
+
+  backups:
+    - name: local
+      path: /home/pi/homelab/backups/current
+      max_age: 26h
+
+  backrest:
+    - name: offsite
+      url: http://127.0.0.1:9898
+      plan: homelab
+      max_age: 26h
+
+  interfaces:
+    - name: tailscale0    # missing or down when Tailscale is stopped or logged out

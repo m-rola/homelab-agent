@@ -1,0 +1,29 @@
+[Unit]
+Description=homelab-agent — health checks with Telegram alerts
+Documentation=https://github.com/m-rola/homelab-agent
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# A user in the "docker" group that can read the env file with the Telegram secrets.
+User=pi
+SupplementaryGroups=docker
+ExecStart=/usr/local/bin/homelab-agent -config /etc/homelab-agent/config.yaml run
+Restart=always
+RestartSec=10
+StateDirectory=homelab-agent
+
+# Hardening: read-only system, no new privileges, only the state directory is writable.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
