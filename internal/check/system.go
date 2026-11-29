@@ -175,3 +175,46 @@ func human(bytes float64) string {
 	}
 	return fmt.Sprintf("%.1f %s", bytes, units[i])
 }
+
+// staUnsync is the kernel's "clock not synchronised" status bit (STA_UNSYNC in <sys/timex.h>).
+// NTP daemons (chrony, systemd-timesyncd, ntpd) clear it while the clock is disciplined;
+// timedatectl's "System clock synchronized" reads the same bit.
+const staUnsync = 0x0040
+
+// TimeSync fails when the kernel reports the clock as not synchronised by NTP, or when the
+// estimated error is larger than MaxErrorMs. Reading it needs no privileges.
+type TimeSync struct {
+	MaxErrorMs float64
+	// adjtimex is replaced in tests: returns kernel status bits and the estimated error in µs
+	adjtimex func() (status int32, estErrorUs int64, err error)
+}
+
+func (t TimeSync) ID() string   { return "time-sync" }
+func (t TimeSync) Name() string { return "Clock" }
+
+func (t TimeSync) Run(context.Context) Result {
+	read := t.adjtimex
+	if read == nil {
+		read = kernelTime
+	}
+	status, estErr, err := read()
+	if err != nil {
+		return broken(t, err)
+	}
+	if status&staUnsync != 0 {
+		return fail(t, "not synchronised by NTP (is chrony / systemd-timesyncd running and getting replies?)")
+	}
+	errMs := float64(estErr) / 1000
+	if t.MaxErrorMs > 0 && errMs > t.MaxErrorMs {
+		return fail(t, "synchronised, but estimated error %.1f ms > %.0f ms", errMs, t.MaxErrorMs)
+	}
+	return ok(t, "synchronised (estimated error %.1f ms)", errMs)
+}
+
+func kernelTime() (int32, int64, error) {
+	var tx syscall.Timex // Modes = 0: read only
+	if _, err := syscall.Adjtimex(&tx); err != nil {
+		return 0, 0, err
+	}
+	return tx.Status, int64(tx.Esterror), nil
+}

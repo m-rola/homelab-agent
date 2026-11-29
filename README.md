@@ -45,6 +45,7 @@ liveness to an external monitor (heartbeat), so "nothing is running" is itself a
 | `temperature` | thermal zone ≥ `max_celsius` |
 | `load` | 1-minute load average per CPU ≥ `max_per_cpu` |
 | `reboot_required` | `/var/run/reboot-required` exists |
+| `time_sync` | the kernel reports the clock as not synchronised by NTP, or its estimated error exceeds `max_error_ms` (read with `adjtimex`, no privileges) |
 | `docker` | an expected container is not running, or any container is `unhealthy` — via the Docker Engine API over the unix socket, no CLI parsing |
 | `dns` | a name does not resolve through a given server (e.g. Pi-hole) |
 | `backups` | the newest local backup is older than `max_age` |
@@ -77,7 +78,7 @@ With `listen` set: `GET /status` returns the last results as JSON (for a dashboa
 
 ```bash
 # binary (linux/arm64 or linux/amd64) from Releases
-curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.1.0/homelab-agent-linux-arm64
+curl -fsSLo homelab-agent https://github.com/m-rola/homelab-agent/releases/download/v0.2.0/homelab-agent-linux-arm64
 sudo install -m 755 homelab-agent /usr/local/bin/homelab-agent
 
 # configuration
