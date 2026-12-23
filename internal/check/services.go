@@ -91,8 +91,11 @@ func (d Docker) Run(ctx context.Context) Result {
 	return ok(d, "%d running, all healthy", running)
 }
 
+// unixClient closes its connection after each response: every run gets a new client, so a kept-alive
+// connection would never be reused, only left open (here and in dockerd).
 func unixClient(socket string) *http.Client {
 	return &http.Client{Transport: &http.Transport{
+		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", socket)
