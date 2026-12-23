@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -85,6 +88,51 @@ func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
 	req2.URL = &u
 	req2.Host = target
 	return http.DefaultTransport.RoundTrip(req2)
+}
+
+// The agent builds a new client for every run. A kept-alive connection would stay open after each of them:
+// one per minute on both sides, 16,000 sockets and ~400 MB after 11 days.
+func TestDockerLeavesNoConnectionOpen(t *testing.T) {
+	dir, err := os.MkdirTemp("", "agent") // t.TempDir can exceed the length limit of a socket path
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "docker.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opened, open atomic.Int32
+	server := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			io.WriteString(w, `[{"Names":["/pihole"],"State":"running","Status":"Up 2 hours (healthy)"}]`)
+		}),
+		ConnState: func(_ net.Conn, s http.ConnState) {
+			switch s {
+			case http.StateNew:
+				opened.Add(1)
+				open.Add(1)
+			case http.StateClosed:
+				open.Add(-1)
+			}
+		},
+	}
+	go server.Serve(listener)
+	defer server.Close()
+
+	const runs = 5
+	for range runs {
+		if r := (Docker{Socket: socket, ExpectRunning: []string{"pihole"}}).Run(context.Background()); r.Status != OK {
+			t.Fatalf("run: %+v", r)
+		}
+	}
+	for deadline := time.Now().Add(3 * time.Second); open.Load() > 0 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if opened.Load() == 0 || open.Load() != 0 {
+		t.Fatalf("%d of %d connections still open after %d runs", open.Load(), opened.Load(), runs)
+	}
 }
 
 func TestDocker(t *testing.T) {
